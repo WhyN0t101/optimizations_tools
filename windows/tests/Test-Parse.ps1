@@ -63,6 +63,23 @@ Check 'Excluded by default: core isolation, lock, sleep, hibernate groups map to
 
 $conflicts = @(); foreach ($g in $ServiceGroups.Keys) { if (-not $OptionInfo.Contains($g)) { $conflicts += $g } }
 Check 'Every service group has an option' ($conflicts.Count -eq 0) ($conflicts -join ', ')
+# Hard rule 3c: every option has a line in the health check, or is named here as having nothing to verify afterwards.
+$healthText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/17-health-check.ps1'))
+$noHealthLine = @(
+    'ComponentCleanup'   # one-shot DISM component store cleanup: nothing left to verify
+    'TempCleanup'        # one-shot deletion of temp files
+    'UpdateCacheCleanup' # one-shot deletion of the Windows Update download cache
+    'RestartExplorer'    # one-shot action: restarts Explorer, changes no state
+    'HealthCheckAfter'   # runs the health check itself
+    # Known gaps: these two change the system and have no line yet (reported 28 Nov 2026). Do not add to this list;
+    # add the health line and remove the entry.
+    'HideAllDesktopIcons' # HideIcons value is not read back
+    'EnableSystemRestore' # System Protection state is not read back
+)
+# Options the health check covers through a table it loops over: service groups, feature groups, right click menu blocks, upstream registry groups.
+$healthTables = @($ServiceGroups.Keys) + @($FeatureGroups.Keys) + @($MenuBlocks.Keys) + @($ops | ForEach-Object { Get-RegOpOption $_ })
+$noHealth = @($OptionInfo.Keys | Where-Object { $noHealthLine -notcontains $_ -and $healthTables -notcontains $_ -and $healthText -notmatch ('\b' + [regex]::Escape($_) + '\b') })
+Check 'Every option has a health check line or is listed as a one-shot action' ($noHealth.Count -eq 0) ($noHealth -join ', ')
 $updFn = ($fns | Where-Object { $_.Name -eq 'Set-UpdatePolicies' } | Select-Object -First 1).Extent.Text
 Check 'PauseUpdates: automatic update checks go off by policy (NoAutoUpdate 1), so update tasks Windows turns back on are a note, not a warning' ((@($NoAutoUpdateRegs).Count -eq 1 -and $NoAutoUpdateRegs[0].Name -eq 'NoAutoUpdate' -and [int]$NoAutoUpdateRegs[0].Value -eq 1 -and $NoAutoUpdateRegs[0].Path -like '*\Policies\Microsoft\Windows\WindowsUpdate\AU') -and $updFn -match 'Set-TweakList \$NoAutoUpdateRegs' -and $text -match "Test-HealthTweakTable -Label 'Automatic update checks off' -Tweaks \`$NoAutoUpdateRegs" -and $text -match "Write-Health 'INFO' 'Tasks' .+With automatic updates off \(NoAutoUpdate\)")
 $neverVendor = 'LITSSVC', 'IBMPMSVC', 'LPlatSvc', 'TPHKLOAD', 'LenovoAICCLoader', 'LenovoBrightCtrl', 'ipfsvc', 'IntelAudioService', 'cplspcon', 'jhi_service'

@@ -164,7 +164,7 @@ function Invoke-AsTI {
     if ($NoTrustedInstaller) { $Ctx.TiSkipped++; return $false }
     $Ctx.TiCount++
     $flag = Join-Path $env:TEMP ('ft-ti-{0}.done' -f [guid]::NewGuid().ToString('N'))
-    $wrapped = "try { $PsCommand } catch { } ; New-Item -ItemType File -Force -Path '$flag' | Out-Null"
+    $wrapped = "try { $PsCommand } catch { } ; New-Item -ItemType File -Force -Path $(ConvertTo-PsLiteral $flag) | Out-Null"
     $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapped))
     $tiExe = Join-Path $env:SystemRoot 'servicing\TrustedInstaller.exe'
     $stopTi = {

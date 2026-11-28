@@ -5,6 +5,22 @@ Project overview, safety model and decisions: [SUMMARY.md](SUMMARY.md).
 
 ## Unreleased
 
+- The NVIDIA installer is downloaded and unpacked under the state folder (administrators only) instead of `%TEMP%`,
+  where a non elevated process could swap the file between the signature check and the elevated `setup.exe`. Both
+  are removed afterwards as before. It still needs a few GB free on the system drive.
+- `Invoke-AsTI` quotes the flag file path with `ConvertTo-PsLiteral`: a user name with an apostrophe made the
+  TrustedInstaller command unparsable, so every call waited 30 s and failed.
+- Health check lines for `Packages` (winget list per package ID, a warning when one is missing; Profile Inspector only
+  with an NVIDIA GPU) and `NvidiaTelemetryStrip` (`NvTelemetry64.dll` gone and the NVIDIA tasks disabled, a note
+  otherwise, only with an NVIDIA GPU). Untested on a real NVIDIA PC.
+- `Test-Parse` checks that every option has a health check line, through the health check source, the service,
+  feature, right click menu and registry group tables, or a named list of one-shot actions. Two options still have no
+  line (`HideAllDesktopIcons`, `EnableSystemRestore`) and are listed in the test as known gaps.
+- `profiles/my-gaming.json` is documented (README, GUIDE): for Vanguard games with the Store and Xbox. It uses
+  `ServiceMode Delete` and `SvcAggressive`, so read it before use.
+- Docs brought up to date: SUMMARY (script size, command and profile lists, revert and not-reversible lists, smoke
+  runners, VM run of 15 Nov 2026, `-Benchmark` moved), GUIDE (about 50 default services), the `Registry` option text
+  (482 items in 192 groups) and CLAUDE.md (hook location, release assets).
 - `-Revert -Only` now also undoes `DisableHibernate`, `MemoryCompression`, `SleepStudy`, `PasswordExpiry`,
   `ClearDesktopIcons`, `ClearStartPins`, `IPv4Only`, `ReservedStorageOff`, `PrivacyDenials` (the consent database) and
   `MouseAccel` (the values, then the mouse settings are refreshed). The restore code moved out of `Invoke-Revert`

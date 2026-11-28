@@ -146,7 +146,10 @@ function Get-NvidiaInstallerPath {
     else { @("$base/$version-$kind-win10-win11-64bit-international-dch-whql.exe") }
 
     if (Test-DryRun "download the NVIDIA $kind driver $version from $($candidates[0])") { return $null }
-    $dest = Join-Path $env:TEMP "nvidia-driver-$version.exe"
+    # Admin-only folder: a non-elevated process could swap a file in %TEMP% between the signature check and the elevated run.
+    $dlDir = Join-Path $StateDir 'nvidia-download'
+    New-Item -ItemType Directory -Path $dlDir -Force | Out-Null
+    $dest = Join-Path $dlDir "nvidia-driver-$version.exe"
     foreach ($url in $candidates) {
         try {
             Write-Log "Downloading $url"
@@ -275,7 +278,7 @@ function Install-NvidiaDriver {
     }
     if ($NvidiaHdAudio) { $files += 'HDAudio' }
 
-    $work = Join-Path $env:TEMP ('nvidia-' + [guid]::NewGuid().ToString('N'))
+    $work = Join-Path $StateDir ('nvidia-' + [guid]::NewGuid().ToString('N'))
     try {
         Write-Log "Extracting: $($files -join ', ')"
         & $sevenZip x $installer "-o$work" -y @files | Out-Null
@@ -291,7 +294,7 @@ function Install-NvidiaDriver {
     finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 
     if ($Opt['NvidiaTelemetryStrip']) { Remove-NvidiaTelemetry }
-    if (-not $NvidiaInstaller) { Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }
+    if (-not $NvidiaInstaller) { Remove-Item -LiteralPath (Split-Path -Parent $installer) -Recurse -Force -ErrorAction SilentlyContinue }
 }
 #endregion
 
