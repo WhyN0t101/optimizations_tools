@@ -20,7 +20,7 @@ Project overview, safety model and decisions: [SUMMARY.md](SUMMARY.md).
   `ServiceMode Delete` and `SvcAggressive`, so read it before use.
 - Docs brought up to date: SUMMARY (script size, command and profile lists, revert and not-reversible lists, smoke
   runners, VM run of 15 Nov 2026, `-Benchmark` moved), GUIDE (about 50 default services), the `Registry` option text
-  (482 items in 192 groups) and CLAUDE.md (hook location, release assets).
+  (482 items in 192 groups upstream, 394 in 145 under this option) and CLAUDE.md (hook location, release assets).
 - `-Revert -Only` now also undoes `DisableHibernate`, `MemoryCompression`, `SleepStudy`, `PasswordExpiry`,
   `ClearDesktopIcons`, `ClearStartPins`, `IPv4Only`, `ReservedStorageOff`, `PrivacyDenials` (the consent database) and
   `MouseAccel` (the values, then the mouse settings are refreshed). The restore code moved out of `Invoke-Revert`

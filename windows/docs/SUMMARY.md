@@ -141,5 +141,5 @@ What changed in each version, newest first: [CHANGELOG.md](CHANGELOG.md).
 ## Known gaps and ideas
 Not ported from upstream: Store and App Actions settings, calendar expansion, priority notification blob, terminal and
 console colours, Task Manager always on top, DDU and Safe Mode cleaning.
-Ideas queue: script signing, a keep/disable/delete mode for services
-and startup entries modelled on `TaskMode`, more vendors in `Explain-Processes`.
+Ideas queue: script signing, a keep/disable/delete mode for startup entries
+modelled on `TaskMode` (`ServiceMode` already exists), more vendors in `Explain-Processes`.
