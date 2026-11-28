@@ -31,7 +31,7 @@ measurement), **n/a** (not about speed). See `docs/AUDIT.md`.
 
 | Option | Default | Undone by -Revert | Evidence | What it does |
 |---|---|---|---|---|
-| `Registry` | on | yes | Folklore | Upstream RegTweaks.txt (about 270 keys, 470 values), all groups except those with their own option below |
+| `Registry` | on | yes | Folklore | Upstream RegTweaks.txt (482 items in 192 groups), all groups except those with their own option below |
 | `Uac` | on | yes | Folklore | Disable User Account Control (EnableLUA 0) and LUA file virtualization |
 | `RunKeys` | on | yes | [Documented](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys) | Delete the startup entries in the HKCU and HKLM Run keys, except those named with -StartupKeep and Windows Security (-StartupReview lists the names) |
 | `PrivacyDenials` | on | yes | n/a | Deny app access to camera, location, radios, files and more, and reset the consent database |

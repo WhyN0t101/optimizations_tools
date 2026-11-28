@@ -118,6 +118,32 @@ function Test-HealthTools {
     }
 }
 
+function Test-HealthPackages {
+    # Same winget call as Test-HealthTools. Profile Inspector is only installed on a PC with an NVIDIA GPU.
+    if (-not $Opt['Packages']) { return }
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { Write-Health 'INFO' 'Packages' 'winget is not available in this session, so the packages were not checked.'; return }
+    $nvidia = Test-NvidiaGpu
+    foreach ($id in $PackageIds) {
+        if ($NvidiaOnlyPackages -contains $id -and -not $nvidia) { continue }
+        $null = & cmd.exe /d /c "winget.exe list --id $id --exact --accept-source-agreements >nul 2>&1"
+        if ($LASTEXITCODE -eq 0) { Write-Health 'PASS' 'Packages' "$id is installed." }
+        else { Write-Health 'WARN' 'Packages' "$id is not installed (winget list exit code $LASTEXITCODE). Try: winget install $id" }
+    }
+}
+
+function Test-HealthNvidiaTelemetry {
+    # The strip runs only after a driver install by this script, so what is left is a note, not a warning.
+    if (-not $Opt['NvidiaTelemetryStrip']) { return }
+    if (-not (Test-NvidiaGpu)) { return }
+    $store = Join-Path $env:windir 'System32\DriverStore\FileRepository'
+    $dlls = @(Get-ChildItem -Path (Join-Path $store 'nv*') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'NvTelemetry64.dll' } | Where-Object { Test-Path -LiteralPath $_ })
+    $tasks = @(foreach ($pattern in '*NvDriverUpdateCheckDaily*', '*NVIDIA GeForce Experience SelfUpdate*', '*NvProfileUpdaterDaily*', '*NvProfileUpdaterOnLogon*', '*NvTmRep_CrashReport*') {
+            Get-ScheduledTask -TaskName $pattern -ErrorAction SilentlyContinue | Where-Object { $_.State -ne 'Disabled' }
+        })
+    if ($dlls.Count -eq 0 -and $tasks.Count -eq 0) { Write-Health 'PASS' 'Nvidia' 'NvTelemetry64.dll is gone and the NVIDIA update and telemetry tasks are disabled.'; return }
+    Write-Health 'INFO' 'Nvidia' "NVIDIA telemetry is still present ($($dlls.Count) NvTelemetry64.dll, $($tasks.Count) enabled task(s)). It is removed after a driver install by this script (-NvidiaDownload or -NvidiaInstaller); a driver update puts it back."
+}
+
 function Test-HealthMaintenance {
     if ($Opt['ReapplyTask']) {
         $task = Get-ScheduledTask -TaskPath $ReapplyTaskPath -TaskName $ReapplyTaskName -ErrorAction SilentlyContinue
@@ -718,7 +744,9 @@ function Invoke-HealthCheck {
 
     Invoke-HealthArea 'Services' { Test-HealthServices }
     Invoke-HealthArea 'Apps' { Test-HealthApps }
+    Invoke-HealthArea 'Packages' { Test-HealthPackages }
     Invoke-HealthArea 'Tools' { Test-HealthTools }
+    Invoke-HealthArea 'Nvidia' { Test-HealthNvidiaTelemetry }
     Invoke-HealthArea 'Maintenance' { Test-HealthMaintenance }
     Invoke-HealthArea 'Registry' { Test-HealthRegistry }
     Invoke-HealthArea 'Edition' { Test-HealthEdition }

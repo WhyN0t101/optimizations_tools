@@ -178,7 +178,7 @@ $OptionInfo = [ordered]@{
     Packages              = @($true, 'winget: runtimes, Firefox, 7-Zip, and NVIDIA Profile Inspector when an NVIDIA GPU is present', 'n/a', '')
     ToolPackages          = @($true, 'winget: CPU-Z, WizTree and Autoruns. A download that fails is a warning, not a failure', 'n/a', '')
     Debloat               = @($true, 'Remove consumer apps (keep list protects Store, Xbox, Edge, Paint, Photos and more), and stop Windows Update installing the new Outlook again', 'Folklore', '')
-    Registry              = @($true, 'Upstream RegTweaks.txt (about 270 keys, 470 values), all groups except those with their own option below', 'Folklore', '')
+    Registry              = @($true, 'Upstream RegTweaks.txt (482 items in 192 groups), all groups except those with their own option below', 'Folklore', '')
     Uac                   = @($true, 'Disable User Account Control (EnableLUA 0) and LUA file virtualization', 'Folklore', '')
     RunKeys               = @($true, 'Delete the startup entries in the HKCU and HKLM Run keys, except those named with -StartupKeep and Windows Security (-StartupReview lists the names)', 'Documented', 'https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys')
     PrivacyDenials        = @($true, 'Deny app access to camera, location, radios, files and more, and reset the consent database', 'n/a', '')
@@ -3222,7 +3222,7 @@ function Invoke-AsTI {
     if ($NoTrustedInstaller) { $Ctx.TiSkipped++; return $false }
     $Ctx.TiCount++
     $flag = Join-Path $env:TEMP ('ft-ti-{0}.done' -f [guid]::NewGuid().ToString('N'))
-    $wrapped = "try { $PsCommand } catch { } ; New-Item -ItemType File -Force -Path '$flag' | Out-Null"
+    $wrapped = "try { $PsCommand } catch { } ; New-Item -ItemType File -Force -Path $(ConvertTo-PsLiteral $flag) | Out-Null"
     $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapped))
     $tiExe = Join-Path $env:SystemRoot 'servicing\TrustedInstaller.exe'
     $stopTi = {
@@ -3837,7 +3837,10 @@ function Get-NvidiaInstallerPath {
     else { @("$base/$version-$kind-win10-win11-64bit-international-dch-whql.exe") }
 
     if (Test-DryRun "download the NVIDIA $kind driver $version from $($candidates[0])") { return $null }
-    $dest = Join-Path $env:TEMP "nvidia-driver-$version.exe"
+    # Admin-only folder: a non-elevated process could swap a file in %TEMP% between the signature check and the elevated run.
+    $dlDir = Join-Path $StateDir 'nvidia-download'
+    New-Item -ItemType Directory -Path $dlDir -Force | Out-Null
+    $dest = Join-Path $dlDir "nvidia-driver-$version.exe"
     foreach ($url in $candidates) {
         try {
             Write-Log "Downloading $url"
@@ -3966,7 +3969,7 @@ function Install-NvidiaDriver {
     }
     if ($NvidiaHdAudio) { $files += 'HDAudio' }
 
-    $work = Join-Path $env:TEMP ('nvidia-' + [guid]::NewGuid().ToString('N'))
+    $work = Join-Path $StateDir ('nvidia-' + [guid]::NewGuid().ToString('N'))
     try {
         Write-Log "Extracting: $($files -join ', ')"
         & $sevenZip x $installer "-o$work" -y @files | Out-Null
@@ -3982,7 +3985,7 @@ function Install-NvidiaDriver {
     finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 
     if ($Opt['NvidiaTelemetryStrip']) { Remove-NvidiaTelemetry }
-    if (-not $NvidiaInstaller) { Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }
+    if (-not $NvidiaInstaller) { Remove-Item -LiteralPath (Split-Path -Parent $installer) -Recurse -Force -ErrorAction SilentlyContinue }
 }
 #endregion
 
@@ -5899,6 +5902,32 @@ function Test-HealthTools {
     }
 }
 
+function Test-HealthPackages {
+    # Same winget call as Test-HealthTools. Profile Inspector is only installed on a PC with an NVIDIA GPU.
+    if (-not $Opt['Packages']) { return }
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { Write-Health 'INFO' 'Packages' 'winget is not available in this session, so the packages were not checked.'; return }
+    $nvidia = Test-NvidiaGpu
+    foreach ($id in $PackageIds) {
+        if ($NvidiaOnlyPackages -contains $id -and -not $nvidia) { continue }
+        $null = & cmd.exe /d /c "winget.exe list --id $id --exact --accept-source-agreements >nul 2>&1"
+        if ($LASTEXITCODE -eq 0) { Write-Health 'PASS' 'Packages' "$id is installed." }
+        else { Write-Health 'WARN' 'Packages' "$id is not installed (winget list exit code $LASTEXITCODE). Try: winget install $id" }
+    }
+}
+
+function Test-HealthNvidiaTelemetry {
+    # The strip runs only after a driver install by this script, so what is left is a note, not a warning.
+    if (-not $Opt['NvidiaTelemetryStrip']) { return }
+    if (-not (Test-NvidiaGpu)) { return }
+    $store = Join-Path $env:windir 'System32\DriverStore\FileRepository'
+    $dlls = @(Get-ChildItem -Path (Join-Path $store 'nv*') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'NvTelemetry64.dll' } | Where-Object { Test-Path -LiteralPath $_ })
+    $tasks = @(foreach ($pattern in '*NvDriverUpdateCheckDaily*', '*NVIDIA GeForce Experience SelfUpdate*', '*NvProfileUpdaterDaily*', '*NvProfileUpdaterOnLogon*', '*NvTmRep_CrashReport*') {
+            Get-ScheduledTask -TaskName $pattern -ErrorAction SilentlyContinue | Where-Object { $_.State -ne 'Disabled' }
+        })
+    if ($dlls.Count -eq 0 -and $tasks.Count -eq 0) { Write-Health 'PASS' 'Nvidia' 'NvTelemetry64.dll is gone and the NVIDIA update and telemetry tasks are disabled.'; return }
+    Write-Health 'INFO' 'Nvidia' "NVIDIA telemetry is still present ($($dlls.Count) NvTelemetry64.dll, $($tasks.Count) enabled task(s)). It is removed after a driver install by this script (-NvidiaDownload or -NvidiaInstaller); a driver update puts it back."
+}
+
 function Test-HealthMaintenance {
     if ($Opt['ReapplyTask']) {
         $task = Get-ScheduledTask -TaskPath $ReapplyTaskPath -TaskName $ReapplyTaskName -ErrorAction SilentlyContinue
@@ -6499,7 +6528,9 @@ function Invoke-HealthCheck {
 
     Invoke-HealthArea 'Services' { Test-HealthServices }
     Invoke-HealthArea 'Apps' { Test-HealthApps }
+    Invoke-HealthArea 'Packages' { Test-HealthPackages }
     Invoke-HealthArea 'Tools' { Test-HealthTools }
+    Invoke-HealthArea 'Nvidia' { Test-HealthNvidiaTelemetry }
     Invoke-HealthArea 'Maintenance' { Test-HealthMaintenance }
     Invoke-HealthArea 'Registry' { Test-HealthRegistry }
     Invoke-HealthArea 'Edition' { Test-HealthEdition }
