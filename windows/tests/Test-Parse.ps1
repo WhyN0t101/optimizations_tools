@@ -78,7 +78,7 @@ $noHealthLine = @(
 )
 # Options the health check covers through a table it loops over: service groups, feature groups, right click menu blocks, upstream registry groups.
 $healthTables = @($ServiceGroups.Keys) + @($FeatureGroups.Keys) + @($MenuBlocks.Keys) + @($ops | ForEach-Object { Get-RegOpOption $_ })
-$noHealth = @($OptionInfo.Keys | Where-Object { $noHealthLine -notcontains $_ -and $healthTables -notcontains $_ -and $healthText -notmatch ('\b' + [regex]::Escape($_) + '\b') })
+$noHealth = @($OptionInfo.Keys | Where-Object { $noHealthLine -notcontains $_ -and $healthTables -notcontains $_ -and $healthText -cnotmatch ('\$Opt\[\s*''' + [regex]::Escape($_) + '''\s*\]') })
 Check 'Every option has a health check line or is listed as a one-shot action' ($noHealth.Count -eq 0) ($noHealth -join ', ')
 $updFn = ($fns | Where-Object { $_.Name -eq 'Set-UpdatePolicies' } | Select-Object -First 1).Extent.Text
 Check 'PauseUpdates: automatic update checks go off by policy (NoAutoUpdate 1), so update tasks Windows turns back on are a note, not a warning' ((@($NoAutoUpdateRegs).Count -eq 1 -and $NoAutoUpdateRegs[0].Name -eq 'NoAutoUpdate' -and [int]$NoAutoUpdateRegs[0].Value -eq 1 -and $NoAutoUpdateRegs[0].Path -like '*\Policies\Microsoft\Windows\WindowsUpdate\AU') -and $updFn -match 'Set-TweakList \$NoAutoUpdateRegs' -and $text -match "Test-HealthTweakTable -Label 'Automatic update checks off' -Tweaks \`$NoAutoUpdateRegs" -and $text -match "Write-Health 'INFO' 'Tasks' .+With automatic updates off \(NoAutoUpdate\)")
