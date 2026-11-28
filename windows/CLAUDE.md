@@ -18,7 +18,7 @@ heading.
 - CI (`.github/workflows/windows-build.yml`) builds on every push, fails if the committed `FocusedTweaks.ps1` or
   `docs/OPTIONS.md` differ from the build, and runs `Test-Parse` under 5.1 and 7. Pushing a `v*` tag runs
   `windows-release.yml`, which refuses a commit without a successful smoke test run, stamps the tag into the header
-(`build.py --version`; there is no version commit, `src/00-header.ps1` holds `__FT_VERSION__`), and publishes the built script, its SHA256 and NOTICE.md as a GitHub release, with a
+(`build.py --version`; there is no version commit, `src/00-header.ps1` holds `__FT_VERSION__`), and publishes the built script, its SHA256, NOTICE.md and `FocusedTweaks.zip` (script, NOTICE, README, GUIDE, profiles, tools) as a GitHub release, with a
   build provenance attestation. Actions are pinned by commit SHA with the tag in a comment (`Test-Parse` checks it).
 - `windows-smoke.yml` runs the script for real on throwaway runners, Windows Server 2025 (x64) and Windows 11
   (`windows-11-arm`, ARM64), through `tools/Test-Smoke.ps1` (dry runs, apply, health check, reapply, revert), on every
@@ -51,7 +51,7 @@ heading.
 
 ## Workflow for a change
 Edit the file in `src/`, then run `tools/Check.ps1` (build plus `Test-Parse` under 5.1 and 7, stops at the first
-failure; the pre-commit hook in `.githooks/` runs it with `-Staged`, on after `git config core.hooksPath .githooks`), then let the user run `tools/Test-InVm.ps1` (see
+failure; the pre-commit hook `.githooks/pre-commit` at the repository root, not in `windows/`, runs it with `-Staged`, on after `git config core.hooksPath .githooks` from the root), then let the user run `tools/Test-InVm.ps1` (see
 `docs/VM-TESTING.md`). It drives the VM with vmrun through dry run, real run, restart, health check and `-Revert`, and
 copies logs and JSON results to `test-results/<time>/`. Read `summary.txt` there first.
 

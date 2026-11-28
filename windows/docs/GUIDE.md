@@ -63,11 +63,12 @@ to show differences; the percentiles and stutter count work either way.
 | Gaming desktop | `profiles\gaming.json` | The desktop defaults plus lower network latency (`TcpLatency`), no device wake-ups and no lock screen. |
 | Laptop | `profiles\laptop.json` | Keeps mitigations, core isolation, UAC, power mode and Windows Update; skips the timer service; trims Lenovo and Intel helpers. |
 | Privacy first | `profiles\privacy.json` | Keeps the security features and updates; strongest on telemetry. |
+| Gaming with Vanguard, the Store and Xbox | `profiles\my-gaming.json` | The gaming idea with stronger service changes: **it uses `ServiceMode Delete` and `SvcAggressive`.** Services are deleted, not disabled (`-Revert` brings them back), and push notifications, data usage and AutoPlay stop. It also turns on `DisableHibernate`, `DeviceWakeOff`, `LockScreenOff` and `NvidiaReBar`, keeps core isolation and Delivery Optimization as Windows has them, and keeps the Xbox Game Save task. Made for Vanguard games on a PC that keeps the Store and Xbox; read it before use. |
 
 **What the maximum performance defaults do** (`desktop-max.json`): Spectre and Meltdown mitigations off, core
 isolation and UAC off, a tuned High Performance plan, the 0.5 ms timer service, hardware GPU scheduling, consumer
 apps, Quick Assist, OneDrive and legacy features removed, Copilot and Windows AI off, Edge kept out of the
-background, telemetry off and blocked, about 40 background services disabled, scheduled tasks deleted (time sync, SSD
+background, telemetry off and blocked, about 50 background services disabled, scheduled tasks deleted (time sync, SSD
 retrim, TPM, BitLocker, Defender, System Restore, certificate and browser update tasks are kept), startup entries
 cleared, Windows Update paused with automatic checks off, device and network power saving off, and visual effects
 trimmed. Every option, its default and whether `-Revert` undoes it: `docs\OPTIONS.md`, or `-ListOptions`.
