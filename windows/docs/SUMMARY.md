@@ -1,7 +1,7 @@
 # FocusedTweaks: project summary
 
 ## What it is
-One Windows-only PowerShell 5.1 script (`FocusedTweaks.ps1`, about 4,500 lines, elevates itself) that applies only the Windows
+One Windows-only PowerShell 5.1 script (`FocusedTweaks.ps1`, about 7,400 lines, built from `src/`, elevates itself) that applies only the Windows
 tweaks you chose from a vendored data set (MIT, commit 2363922 of 24 Oct 2026, pinned in `tools/build.py`), plus a few ideas
 from a second MIT project (both credited in NOTICE.md). Every risky item is a named option. Since v7.0 the defaults aim for maximum performance
 with Windows still usable, and things are removed or left alone, never half done; profiles relax them per machine.
@@ -16,7 +16,8 @@ Releases (GitHub, from v7.0) ship the built script, its SHA256 and a zip with th
   `-Revert` restores registry values and deleted keys, the hosts file, scheduled tasks
   (exported to XML first), the power plan, hibernation, memory compression, sleep study logs, password age, the consent
   database, the Start layout and desktop shortcuts, Defender real time protection, DEP, the timer service, the power
-  mode, the time server and optional features. Registry keys the run created are removed again when they are empty.
+  mode, the time server, optional features, IPv6 bindings, reserved storage, the NVIDIA driver settings, and the update
+  pause and reapply tasks. Registry keys the run created are removed again when they are empty.
   Values are restored to what they were before the first run (sleep study logs, password age), not to fixed defaults.
   Tasks that only SYSTEM may register or change are handled through the TrustedInstaller helper; `-NoTrustedInstaller`
   leaves those changes out and reports them as MISMATCH instead.
@@ -30,15 +31,18 @@ Releases (GitHub, from v7.0) ship the built script, its SHA256 and a zip with th
   owns something in it. A TrustedInstaller service path left behind by an interrupted run is repaired at start.
 - The run warns when the elevated account is not the one at the desktop, since per user settings would go to it.
 - Not reversible by `-Revert`: temp and update cache cleanup, app debloat, Quick Assist removal, software installed by winget or NVIDIA, NVIDIA
-  telemetry files removed, the fault tolerant heap reset, and System Protection once switched on.
+  telemetry files removed, the fault tolerant heap reset, the Connected Devices Platform cache, and System Protection once switched on.
 - `-HealthCheck` (automatic after a run, or on its own after a restart) verifies the result against the options you used.
 
 ## Commands
 `-ListOptions`, `-ListRegGroups`, `-DryRun`, `-Force`, `-Skip A,B`, `-Enable A,B`, `-Only A,B`, `-SkipRegGroup`,
 `-TaskMode Delete|Disable|None`, `-Defender Keep|Disable|Enable`, `-PowerProfile Off|Medium|High`,
 `-PowerMode Keep|Balanced|Best`, `-PauseDays`, `-NvidiaDownload|-NvidiaInstaller`, `-HealthCheck`, `-HealthCheckLaunch`,
-`-ProfilePath file.json`, `-Revert`, `-RestoreTask`, `-Benchmark`, `-StartupReview`, `-SkipRestorePoint`.
-Profiles: `desktop-max.json`, `laptop.json` (keeps UAC, mitigations, core isolation, the power mode and Windows Update, no timer service),
+`-ProfilePath file.json`, `-Revert`, `-RestoreTask`, `-Reapply`, `-ServiceMode Disable|Delete`, `-TaskKeep`, `-StartupKeep`,
+`-StartupReview`, `-SkipRestorePoint`, `-Json`, `-AllowManaged`, `-SkipCheck`, `-NoTrustedInstaller`, `-StateDir`,
+`-NvidiaVersion`, `-NvidiaNotebook`, `-NvidiaApp`, `-NvidiaHdAudio`, `-NvidiaNoClean`. `-Benchmark` and `-FrameBenchmark`
+moved to `tools\Measure-Performance.ps1`; the script only says so.
+Profiles: `desktop-max.json`, `gaming.json`, `my-gaming.json` (Vanguard games with Store and Xbox; `ServiceMode Delete` and `SvcAggressive`), `laptop.json` (keeps UAC, mitigations, core isolation, the power mode and Windows Update, no timer service),
 `privacy.json` (keeps UAC, mitigations, core isolation, updates and the Defender and update tasks), `example.json`. A battery without a profile prints a hint.
 `tools/Explain-Processes.ps1` (read only) explains running processes, services and optional features, gives
 Keep/Manual/Remove advice for common Windows and vendor services, and compares two machines.
@@ -96,14 +100,17 @@ Keep/Manual/Remove advice for common Windows and vendor services, and compares t
 ## Test status
 - Static checks (`tests/Test-Parse.ps1`) on Windows PowerShell 5.1 and PowerShell 7, on every push in CI, which also
   fails when the committed script or `docs/OPTIONS.md` differ from a fresh build.
-- Smoke test on every push (`.github/workflows/windows-smoke.yml`, `tools/Test-Smoke.ps1`): a throwaway Windows Server
-  2025 runner runs both dry runs, a real run with the defaults, the health check, `-RestoreTask` and `-Revert`, and
-  publishes the results as annotations. Run of 7 Nov 2026 (v7.2): no errors in any stage, health 52 passed, 0 failed
+- Smoke test on every push and every Monday (`.github/workflows/windows-smoke.yml`, `tools/Test-Smoke.ps1`): throwaway
+  runners, Windows Server 2025 (x64) and Windows 11 (`windows-11-arm`, ARM64), run both dry runs, a real run with the defaults, the health check, `-RestoreTask` and `-Revert`, and
+  publishes the results as annotations. The figures here are from the Server runner, run of 7 Nov 2026 (v7.2): no errors in any stage, health 52 passed, 0 failed
   (warnings are Server only: no Store apps, Defender off on the image), revert check 712 values back, 1 difference (a
   Visual Studio task tied to the runner's own account). It found and fixed: the update cache cleanup crash on an empty
   folder, `reg.exe` and `schtasks` stopping steps under Windows PowerShell 5.1, about 40 protected tasks revert could
   not restore, and update tasks registered again by UsoSvc. Server cannot cover Store apps or a restart, so the VM
   test stays the full Windows 11 check.
+- 15 Nov 2026, Windows 11 VM, the build before v8.3, full `Test-InVm.ps1` cycle: every stage exit code 0, health 98 passed,
+  0 failed. Processes 129 to 88, running services 87 to 56, committed memory 1907 to 1349 MB, timer 15.6 to 0.5 ms,
+  svchost 65 to 39 (details and findings: CHANGELOG, v8.3).
 - v5 full run on the Windows 11 VM (build 26200, 3 Nov 2026): no errors, health check 42 passed, 2 warnings (Gaming
   services missing from the image, the protected Diagtrack autologger value), 0 failed. Scheduled task deletion takes
   about a second per task.
@@ -122,7 +129,7 @@ Keep/Manual/Remove advice for common Windows and vendor services, and compares t
   Functional check, not performance evidence (one sample each, in a VMware guest whose hypervisor sets timers and
   interrupts): the benchmark before and after showed the options took effect, timer 15.6 to 0.5 ms and Sleep(1)
   15.9 to 1.6 ms (timer service), interrupts per second 27,397 to 3,049, kernel call cost 30.5 to 13.2 us and the
-  CPU loop 618 to 422 ms. Real speed gains need `-Benchmark` on physical hardware. Revert: 1,277 values checked, 2 differ (one USB root hub
+  CPU loop 618 to 422 ms. Real speed gains need `tools\Measure-Performance.ps1` on physical hardware. Revert: 1,277 values checked, 2 differ (one USB root hub
   idle setting the driver rewrote, and `StartOobeAppsScanAfterUpdate`, now in the never-delete list). `RunKeys` also
   removes the VMware Tools autostart entry, so `Test-InVm.ps1` puts that one entry back before restarting.
 - Not yet verified: `-HealthCheckLaunch`, the restore point retry, the NVIDIA download and the NVIDIA options (no
@@ -134,5 +141,5 @@ What changed in each version, newest first: [CHANGELOG.md](CHANGELOG.md).
 ## Known gaps and ideas
 Not ported from upstream: Store and App Actions settings, calendar expansion, priority notification blob, terminal and
 console colours, Task Manager always on top, DDU and Safe Mode cleaning.
-Ideas queue: wildcard option names, script signing, a keep/disable/delete mode for services
+Ideas queue: script signing, a keep/disable/delete mode for services
 and startup entries modelled on `TaskMode`, more vendors in `Explain-Processes`.

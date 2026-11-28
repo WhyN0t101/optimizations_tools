@@ -26,6 +26,7 @@ zip). The short version:
    `profiles\desktop-max.json` (the defaults, plus the Best power mode for a desktop), `profiles\gaming.json` (the same plus lower network latency, no device wake-ups and no lock screen), `profiles\laptop.json` (keeps security, battery life and Windows Update),
    `profiles\privacy.json` (privacy first: keeps UAC, mitigations, core isolation, Windows Update, driver updates
    and the Defender and update tasks; Defender stays on with cloud sample submission off).
+   `profiles\my-gaming.json` is a stronger gaming setup for Vanguard games with the Store and Xbox in use: it leaves core isolation as Windows has it, keeps the Xbox Game Save task, and uses `ServiceMode Delete` (services are deleted, not disabled; `-Revert` restores them) and `SvcAggressive` (no push notifications, no AutoPlay). Read its settings before you use it.
 4. See what it would do, then do it, then restart:
 
        .\FocusedTweaks.ps1 -ProfilePath .\profiles\laptop.json -DryRun
