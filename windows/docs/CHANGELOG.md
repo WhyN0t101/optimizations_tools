@@ -5,6 +5,7 @@ Project overview, safety model and decisions: [SUMMARY.md](SUMMARY.md).
 
 ## Unreleased
 
+- GUIDE rewritten: Read first box, sections 1 to 7 in order and 8 to 11 on demand, no relative links (the release zip has no `docs/`), corrected update pause, laptop, hash and Reapply wording, full list of what `-Revert` does not undo.
 - The NVIDIA installer is downloaded and unpacked under the state folder (administrators only) instead of `%TEMP%`,
   where a non elevated process could swap the file between the signature check and the elevated `setup.exe`. Both
   are removed afterwards as before. It still needs a few GB free on the system drive.

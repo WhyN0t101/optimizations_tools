@@ -1,85 +1,104 @@
 # FocusedTweaks: the full walkthrough
 
-From download to a tuned PC, then living with it: measuring, the maximum performance setup, an NVIDIA driver
-install, checking the result, keeping it after Windows updates, and undoing it. The README is the short version;
-`docs/OPTIONS.md` lists every option.
+FocusedTweaks removes Windows bloat and tunes the system for performance, smoothness and privacy. The README is the short version; `docs/OPTIONS.md` in the repository lists every option (the release zip does not hold it; `-ListOptions` prints the same list).
 
-Everything below runs in **Windows PowerShell 5.1** (built into Windows; PowerShell 7 works too) from the folder you
-unzipped. The script asks for administrator rights itself.
+Do sections 1 to 7 in order; sections 8 to 11 are for when you need them. Everything runs in **Windows PowerShell 5.1** (not cmd; PowerShell 7 works too) from the folder you unzipped, so start local files with `.\`. The script asks for administrator rights itself.
+
+> **Read first**
+> - The performance profiles weaken security: Spectre and Meltdown mitigations, core isolation and UAC go off (section 4).
+> - `-Revert` undoes most changes, not all: removed apps, installed packages and deleted files stay gone (section 9).
+> - Always do a dry run first, and take a backup or snapshot if you can (section 6).
+> - Do not run it on a work or school PC, and use `laptop.json` on a laptop (section 4).
 
 ## 1. Before you start
 
 | Check | Why |
 |---|---|
-| Windows 10 2004 or later, or Windows 11 | Older builds are untested. On Windows 10 the script reminds you that security updates now come only through ESU. |
-| A PC you manage yourself | A PC joined to a domain, Entra ID or MDM is refused: its policies fight these changes. |
+| Windows 10 2004 or later, or Windows 11 | Older builds are untested. On Windows 10 security updates come only through ESU (Extended Security Updates); `PauseUpdates` and `SecurityUpdatesOnly` delay those too. |
+| A PC you manage yourself | A PC joined to a domain or Entra ID, enrolled in MDM or under domain Group Policy is refused: its policies fight these changes. `-AllowManaged` runs anyway and can break company policy, VPN or compliance. |
 | No restart pending, Windows Update idle | Restart first and let updates finish. Windows can undo values changed while it installs. |
-| System Protection on for C: (optional) | The script makes a restore point first. Fresh Windows 11 installs often have System Protection off; turn it on (Control Panel, System, System Protection) or add `-Enable EnableSystemRestore`. Without it the script asks before going on; `-Revert` works either way. |
-| Sign out of OneDrive if you want it gone | `RemoveOneDrive` keeps OneDrive while an account is signed in, so files that live only in the cloud stay reachable. |
-| Tamper Protection off (Windows Security, Virus and threat protection settings) | The quiet Defender settings are policies Tamper Protection may ignore. The script opens the page and waits; type `SKIP` to go on anyway. |
-| About an hour, and internet | App removal, optional features and winget installs take time. The NVIDIA driver and PresentMon are downloads. |
-
-Nothing here installs a background service of its own except the small timer resolution service, and everything it
-changes is written to a journal first, so `-Revert` can put it back.
+| System Protection on for C: (optional) | The script makes a restore point (a rollback of system settings, not your files) first. Fresh Windows 11 installs often have it off; turn it on or add `-Enable EnableSystemRestore`. Without it the script asks before going on (type `YES`; `-SkipRestorePoint` leaves the restore point out, so avoid it on a first run). `-Revert` works either way. |
+| Sign out of OneDrive if you want it gone | `RemoveOneDrive` keeps OneDrive while an account is signed in. |
+| Tamper Protection off (Windows Security, Virus and threat protection settings) | It may ignore the quiet Defender settings. Asked only when `DefenderQuiet` (on by default) or `-Defender Disable` is in the run, and not with `-Force`. The script opens the page and waits (Enter checks again, three tries); type `SKIP` to go on anyway. |
+| Other antivirus or endpoint software | It may flag the TrustedInstaller step the script uses for protected values. `-NoTrustedInstaller` avoids the step; what needs it is left out and shown as `MISMATCH`. |
+| Time and internet | Removal and winget installs can take a while; the NVIDIA driver and PresentMon are downloads. |
 
 ## 2. Download and verify
 
-1. From the repository's Releases page, download `FocusedTweaks.zip` and `FocusedTweaks.ps1.sha256`. Unzip it, for
-   example to `C:\Tools\FocusedTweaks`.
-2. Open **Windows PowerShell** in that folder (in Explorer: File, Open Windows PowerShell, or type `powershell` in the
-   address bar) and check the file:
+1. From the repository's Releases page, download `FocusedTweaks.zip` and `FocusedTweaks.ps1.sha256`. Unzip the zip, for example to `C:\Tools\FocusedTweaks`, and put the `.sha256` file in the same folder.
+2. Open **Windows PowerShell** in that folder (in Explorer, type `powershell` in the address bar) and compare the hashes:
 
-       (Get-FileHash .\FocusedTweaks.ps1).Hash
-       Get-Content .\FocusedTweaks.ps1.sha256
+```powershell
+(Get-FileHash .\FocusedTweaks.ps1).Hash
+```
 
-   Both must show the same value. With the GitHub CLI you can also prove the release workflow built it:
-   `gh attestation verify .\FocusedTweaks.ps1 --repo WhyN0t101/optimizations_tools`.
-3. Allow scripts for this window only:
+```powershell
+Get-Content .\FocusedTweaks.ps1.sha256
+```
 
-       Set-ExecutionPolicy -Scope Process Bypass
+   Case does not matter, and the `.sha256` file adds the file name after the hash. A match detects a damaged download only, not tampering. With the GitHub CLI you can also prove the release workflow built it (newer releases only):
+
+```powershell
+gh attestation verify .\FocusedTweaks.ps1 --repo WhyN0t101/optimizations_tools
+```
+
+3. Allow scripts for this window only (repeat in every new window):
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+```
 
 ## 3. Measure first (optional, recommended on a desktop)
 
-Measure before, so you can see what changed afterwards. Close other programs.
+Measure before, so you can see what changed. System benchmark:
 
-**System benchmark** (timer, kernel call cost, idle CPU, processes, services, memory, boot time):
+```powershell
+.\tools\Measure-Performance.ps1 -BenchmarkBaseline before
+```
 
-    .\tools\Measure-Performance.ps1 -BenchmarkBaseline before
+Game frame times with PresentMon (average FPS, lows, stutters). Start the game and go to a scene you can repeat (a built-in benchmark is best). Replace the process name (Task Manager, Details tab) and pick a label:
 
-**Game frame times** with PresentMon (average FPS, 1 % and 0.1 % lows, stutters). Start the game, go to a scene you
-can repeat (a built-in benchmark is best), then:
+```powershell
+.\tools\Measure-Performance.ps1 -FrameProcess Cyberpunk2077.exe -FrameLabel 1440p-high
+```
 
-    .\tools\Measure-Performance.ps1 -FrameProcess Cyberpunk2077.exe -FrameLabel 1440p-high
-
-The process name is in Task Manager, Details tab. It records a 15 second warm-up, then three 60 second runs. Use the
-same scene, settings and label later. Turn V-Sync, G-Sync or a frame cap off for the test if you want the average FPS
-to show differences; the percentiles and stutter count work either way.
+The first seconds are warm-up and not counted; it refuses to run in a virtual machine. Use the same scene, settings and label later.
 
 ## 4. Choose the settings
 
+### 4.1 Profiles
+
 | Machine | Profile | What it means |
 |---|---|---|
-| Gaming or work desktop, maximum performance | `profiles\desktop-max.json` | The defaults (everything below) plus the Best power mode. |
-| Gaming desktop | `profiles\gaming.json` | The desktop defaults plus lower network latency (`TcpLatency`), no device wake-ups and no lock screen. |
-| Laptop | `profiles\laptop.json` | Keeps mitigations, core isolation, UAC, power mode and Windows Update; skips the timer service; trims Lenovo and Intel helpers. |
-| Privacy first | `profiles\privacy.json` | Keeps the security features and updates; strongest on telemetry. |
-| Gaming with Vanguard, the Store and Xbox | `profiles\my-gaming.json` | The gaming idea with stronger service changes: **it uses `ServiceMode Delete` and `SvcAggressive`.** Services are deleted, not disabled (`-Revert` brings them back), and push notifications, data usage and AutoPlay stop. It also turns on `DisableHibernate`, `DeviceWakeOff`, `LockScreenOff` and `NvidiaReBar`, keeps core isolation and Delivery Optimization as Windows has them, and keeps the Xbox Game Save task. Made for Vanguard games on a PC that keeps the Store and Xbox; read it before use. |
+| Gaming or work desktop, maximum performance | `profiles\desktop-max.json` | The defaults (4.2) plus the Best power mode. |
+| Gaming desktop | `profiles\gaming.json` | The desktop defaults with the Best power mode, plus lower network latency (`TcpLatency`), no device wake-ups (`DeviceWakeOff`) and no lock screen (`LockScreenOff`). |
+| Laptop | `profiles\laptop.json` | Keeps mitigations, core isolation, UAC, Windows Hello, the power mode and Windows Update (no pause); skips the timer service; trims Lenovo and Intel helper services (`VendorServices` never touches thermal, power, Fn key, audio or display services). On any battery PC the script also skips the custom power plan unless `-ForcePowerPlanOnLaptop`. For a laptop NVIDIA GPU add `-NvidiaDownload -NvidiaNotebook`. |
+| Privacy first | `profiles\privacy.json` | Keeps UAC, mitigations, core isolation, Windows Update, driver updates and the Defender and update tasks; Defender stays on with cloud sample submission off. Adds `NoRecentDocsHistory`; no custom power plan. |
+| Gaming with Vanguard, the Store and Xbox | `profiles\my-gaming.json` | The `gaming.json` choices except `TcpLatency`, with stronger service changes: **`ServiceMode Delete` and `SvcAggressive`**. Services and tasks are deleted, not disabled (exported first; `-Revert` restores them), and push notifications, data usage and AutoPlay stop. Also turns on `DisableHibernate` and `NvidiaReBar`, and keeps core isolation, Delivery Optimization and the Xbox Game Save task. |
 
-**What the maximum performance defaults do** (`desktop-max.json`): Spectre and Meltdown mitigations off, core
-isolation and UAC off, a tuned High Performance plan, the 0.5 ms timer service, hardware GPU scheduling, consumer
-apps, Quick Assist, OneDrive and legacy features removed, Copilot and Windows AI off, Edge kept out of the
-background, telemetry off and blocked, about 50 background services disabled, scheduled tasks deleted (time sync, SSD
-retrim, TPM, BitLocker, Defender, System Restore, certificate and browser update tasks are kept), startup entries
-cleared, Windows Update paused with automatic checks off, device and network power saving off, and visual effects
-trimmed. Every option, its default and whether `-Revert` undoes it: `docs\OPTIONS.md`, or `-ListOptions`.
+No profile was tested against any anti-cheat. If a launcher complains after a run, `-Revert -Only <Option>` undoes the likely cause.
 
-**Going further than the defaults.** These are off because each costs something you might use. Add the ones you
-accept with `-Enable`, or put them in your own profile:
+### 4.2 What the defaults do
+
+The defaults (and `desktop-max.json`) aim at maximum performance and less bloat:
+
+- **Security trade-offs:** Spectre and Meltdown mitigations off, core isolation off, UAC off. Defender stays on by default (`-Defender Keep`); `DefenderQuiet` only turns off cloud reporting and sample submission, and `-Defender Disable` turns real-time protection off (only if another product protects you).
+- **Performance:** a tuned High Performance plan, the 0.5 ms timer service (Windows 11, no battery), GPU scheduling, power saving off.
+- **Removal and privacy:** consumer apps, Quick Assist, OneDrive and legacy features removed; Copilot and Windows AI off; Edge kept out of the background; telemetry off and blocked; about 50 background services disabled.
+- **Scheduled tasks:** deleted, except time sync, SSD retrim, TPM, BitLocker, Defender, System Restore, certificate and browser update tasks, which are never deleted. Keep one more with `-TaskKeep`.
+- **Startup:** entries cleared (see 4.4).
+- **Updates:** paused with automatic checks off for `-PauseDays` (365); see section 8.
+
+Every option and its default: `-ListOptions`. Whether `-Revert` undoes each one: `docs/OPTIONS.md` in the repository.
+
+### 4.3 Going further than the defaults
+
+These are off because each costs something you might use. Add the ones you accept with `-Enable`, or put them in your own profile:
 
 | Option | What you give up |
 |---|---|
 | `SvcAggressive` | Notifications, the data usage page, AutoPlay, and scanners or camera import through WIA |
-| `RemoveEdge` | The Edge browser (WebView2 stays). Only where Windows allows it (device region in the EEA), and only when another browser is the default |
+| `RemoveEdge` | The Edge browser (WebView2 stays). Only where Windows allows it (device region in the EEA) and only when another browser is the default |
 | `-ServiceMode Delete` | Services are deleted instead of disabled; a Windows update may register one again |
 | `DisableHibernate` | Hibernation and Fast Startup |
 | `MpoOff` | Can fix flicker; can break some HDR setups |
@@ -87,175 +106,156 @@ accept with `-Enable`, or put them in your own profile:
 | `HypervisorFeatures` | WSL 2, Hyper-V, Windows Sandbox |
 | `NvidiaReBar` | Resizable BAR forced for every game: helps some, slows others |
 | `WriteCacheFlushOff` | A power cut can lose data |
-| `NvmeNativeDriver` | Experimental: disk tools and BitLocker may misbehave |
+| `NvmeNativeDriver` | Experimental (Windows 11 24H2 or later): disk tools and BitLocker may misbehave |
 
-To keep some startup programs, name them (`-StartupReview` lists the names):
+Undo them with `-Revert -Only <Option>`, except `NvidiaReBar` (only a full `-Revert` undoes it) and `-ServiceMode Delete` (use a service option such as `SvcBackground`, or a full `-Revert`). `RemoveEdge`: reinstall with winget. More options are off by default and listed in `-ListOptions` (Bluetooth, printing and radio services, right click menu cleanups, `ReservedStorageOff`, `BlockFeatureUpgrades` and others).
 
-    .\FocusedTweaks.ps1 -StartupReview
+### 4.4 Startup entries
 
-A profile of your own keeps all choices together. Copy `profiles\desktop-max.json` to `my-pc.json` and edit it, for
-example:
+List the names (this changes nothing), then keep the ones you want:
 
-    {
-      "Enable": ["SvcAggressive", "DisableHibernate"],
-      "Skip": ["RemoveOneDrive"],
-      "ServiceMode": "Delete",
-      "StartupKeep": ["Steam", "Discord"],
-      "TaskMode": "Delete",
-      "Defender": "Keep",
-      "PowerProfile": "High",
-      "PowerMode": "Best",
-      "PauseDays": 365
-    }
+```powershell
+.\FocusedTweaks.ps1 -StartupReview
+```
 
-`profiles\example.json` shows every setting. Anything on the command line wins over the profile.
+```powershell
+.\FocusedTweaks.ps1 -StartupKeep Steam,Discord
+```
+
+### 4.5 A profile of your own
+
+Copy `profiles\desktop-max.json` to `my-pc.json` and edit it, for example:
+
+```json
+{
+  "Enable": ["SvcAggressive", "DisableHibernate"],
+  "Skip": ["RemoveOneDrive"],
+  "ServiceMode": "Delete",
+  "StartupKeep": ["Steam", "Discord"],
+  "TaskMode": "Delete",
+  "Defender": "Keep",
+  "PowerProfile": "High",
+  "PowerMode": "Best",
+  "PauseDays": 365
+}
+```
+
+`profiles\example.json` shows the format. Accepted keys: `Enable`, `Skip`, `Only`, `SkipRegGroup`, `TaskKeep`, `StartupKeep`, `TaskMode`, `ServiceMode`, `Defender`, `PowerProfile`, `PowerMode`, `PauseDays`. Any other name is refused (exit code 5). Anything on the command line wins over the profile.
 
 ## 5. NVIDIA driver (optional, NVIDIA GPUs only)
 
-The script can install a clean, stripped NVIDIA driver in the same run: only the display driver and the installer core,
-no NVIDIA App, no telemetry, no HD Audio, unless you ask for them.
+The script can install a stripped NVIDIA driver in the same run (no NVIDIA App, telemetry or HD Audio unless you ask). Without an NVIDIA GPU the step is skipped with a warning.
 
 | Parameter | Effect |
 |---|---|
-| `-NvidiaDownload` | Download the newest Game Ready desktop driver from NVIDIA |
-| `-NvidiaVersion 576.80` | A specific version instead of the newest |
-| `-NvidiaInstaller C:\path\driver.exe` | Use an installer you downloaded yourself |
+| `-NvidiaDownload` | Download the newest WHQL desktop driver NVIDIA lists |
+| `-NvidiaVersion 576.80` | A specific version (also starts the download by itself) |
+| `-NvidiaInstaller C:\path\driver.exe` | Use your own download; it must carry a valid NVIDIA Corporation signature |
 | `-NvidiaNotebook` | The notebook driver (laptop GPUs) |
-| `-NvidiaApp` | Also install the NVIDIA App (or GeForce Experience for drivers before 566.36): recording, overlay, driver update checks |
+| `-NvidiaApp` | Also install the NVIDIA App (GeForce Experience when `-NvidiaVersion` names a driver before 566.36) |
 | `-NvidiaHdAudio` | Also install HD Audio: **needed for sound through HDMI or DisplayPort** (monitor or TV speakers) |
-| `-NvidiaNoClean` | Keep your current NVIDIA settings (the default is a clean install, which resets them) |
+| `-NvidiaNoClean` | Keep your current NVIDIA settings (the default clean install resets them) |
 
-What happens, in order: winget installs 7-Zip and, on NVIDIA PCs, NVIDIA Profile Inspector (`Packages`); the driver
-installer's NVIDIA signature is checked; the chosen components are unpacked and installed silently; telemetry DLLs and
-container plugins are removed (`NvidiaTelemetryStrip`, undone only by reinstalling the driver); then the low latency,
-maximum performance global profile is imported with Profile Inspector (`NvidiaProfile`; the previous driver settings
-are backed up and `-Revert` restores them). DDU is not included: if the old driver is broken, clean it with DDU in
-Safe Mode first.
-
-Restart after the driver install before gaming.
+In order: winget installs 7-Zip and, on NVIDIA PCs, NVIDIA Profile Inspector (both in `Packages`, with the runtimes and Firefox); the installer's signature is checked; the driver is installed silently; telemetry files are removed and NVIDIA's update and telemetry tasks are disabled (`NvidiaTelemetryStrip`; the files come back only by reinstalling the driver, the tasks with `-Revert`); then a low latency profile is imported (`NvidiaProfile`; `-Revert` restores your previous settings). DDU (a driver cleaner) is not included: if the old driver is broken, clean it with DDU in Safe Mode first. Restart before gaming.
 
 ## 6. Dry run, then the real run
 
-Look first. A dry run prints every change and changes nothing:
+A dry run prints every change and changes nothing on the system (no questions, no restore point, no driver download; it still creates the state folder and its log):
 
-    .\FocusedTweaks.ps1 -ProfilePath .\profiles\desktop-max.json -NvidiaDownload -DryRun
+```powershell
+.\FocusedTweaks.ps1 -ProfilePath .\profiles\desktop-max.json -NvidiaDownload -DryRun
+```
 
-Then run it for real (same parameters without `-DryRun`):
+Drop what you do not want with `-Skip`, then run it for real:
 
-    .\FocusedTweaks.ps1 -ProfilePath .\profiles\desktop-max.json -NvidiaDownload
+```powershell
+.\FocusedTweaks.ps1 -ProfilePath .\profiles\desktop-max.json -NvidiaDownload
+```
 
-You will see, in order: the plan (every option on and off, and what each security trade-off weakens), the pre flight
-checks with the reason for each warning, one question (type `YES`), the restore point, then each step with
-`Completed` or `Failed`. Expect a UAC notice that a restart is needed, and Explorer restarting at the end. The run
-ends with the health check and `Finished without errors` or the number of failures.
+In order you see: the plan (what each security trade-off weakens), the pre flight checks with a reason for each warning, one question (type `YES`, in capitals), the restore point (a second `YES` question if it fails), the Tamper Protection wait if it applies (section 1), then each step with `Completed` or `Failed`. The run ends with the health check and `Finished without errors` or the number of failures. `-Force` skips every question and the Tamper wait: not on a first run.
 
-**Restart Windows** when it is done. Services, policies, mitigations and the power plan only fully apply after that.
+**Restart Windows** when it is done. Services, policies, mitigations and the power plan fully apply only after that.
 
-Where things are: everything goes to `C:\ProgramData\FocusedTweaks` (administrators only): `run-<time>.log` (what
-happened), `journal.jsonl` (every change with its option, value before and after, and OK, MISMATCH or FAILED),
-`state.json` (what `-Revert` needs), and the health and benchmark results.
+Everything goes to `C:\ProgramData\FocusedTweaks` (administrators only): `run-<time>.log`, `journal.jsonl` (every change with its option, value before and after, and OK, MISMATCH or FAILED), `state.json` (what `-Revert` needs; the version before it is `state.json.bak`) and the benchmark and frame-time results. Keep this folder: `-Revert` needs it. A custom `-StateDir` must be passed again with later runs. Running the script again keeps the baseline of the first run, so `-Revert` still goes back to before your first run.
 
 ## 7. After the restart
 
-Check that everything stuck:
+```powershell
+.\FocusedTweaks.ps1 -HealthCheck
+```
 
-    .\FocusedTweaks.ps1 -HealthCheck
+PASS is fine, INFO is a note, WARN says what differs, FAIL means a check failed (for example a service you asked to keep is disabled) and the exit code is 1: undo that option (section 9).
 
-PASS is fine, INFO is a note, WARN says what differs and why, FAIL means something you asked to keep is broken (undo
-that option, see section 9). Add `-HealthCheckLaunch` to also open Settings, Store, Photos, Paint and Xbox once.
+Measure again with the same label as before:
 
-Measure again and compare:
+```powershell
+.\tools\Measure-Performance.ps1 -BenchmarkBaseline before
+```
 
-    .\tools\Measure-Performance.ps1 -BenchmarkBaseline before
-    .\tools\Measure-Performance.ps1 -FrameProcess Cyberpunk2077.exe -FrameLabel 1440p-high
+```powershell
+.\tools\Measure-Performance.ps1 -FrameProcess Cyberpunk2077.exe -FrameLabel 1440p-high
+```
 
-The second run of each prints a before and after table (median and range; "within noise" when the ranges overlap). A
-comparison is refused when the hardware, resolution, refresh rate or power source differ, and flagged when Windows was
-busy during either run.
+The second run of each prints a before and after table ("within noise" when the ranges overlap).
 
-## 8. Living with it
+## 8. After a Windows update
 
-**After a Windows update.** Big updates set some values back, register removed tasks and services again and reinstall
-apps. `-HealthCheck` says when an update installed after your run. Then:
+Big updates set values back and reinstall removed apps. `-HealthCheck` says when an update installed after your run. Preview, then apply:
 
-    .\FocusedTweaks.ps1 -Reapply -DryRun
-    .\FocusedTweaks.ps1 -Reapply
+```powershell
+.\FocusedTweaks.ps1 -Reapply -DryRun
+```
 
-The first lists what drifted, the second puts back only that. It never touches startup entries, Start pins, desktop
-shortcuts, app permissions or software you installed since, and it waits while an update is still installing. It
-does remove again an app, OneDrive or Edge that the first run removed and that is back, because it cannot tell
-whether Windows or you reinstalled it: if you did, add `-Skip Debloat` (or `RemoveOneDrive`, `RemoveEdge`).
+```powershell
+.\FocusedTweaks.ps1 -Reapply
+```
 
-**A new NVIDIA driver.** Install only the driver and the profile again, nothing else:
+It puts back only what drifted, using the options of your last run (so `-Only` does not apply; leave some out with `-Skip`). It never touches startup entries, Start pins, shortcuts or software you installed since. A real run refuses (exit code 3) while a restart is pending or an update is installing: restart, let Windows finish, run again. It does remove again an app, OneDrive or Edge that the first run removed and that is back, because it cannot tell whether Windows or you reinstalled it: if you did, add `-Skip Debloat` (or `RemoveOneDrive`, `RemoveEdge`). The `ReapplyTask` option registers a task that runs `-Reapply` ten minutes after you sign in.
 
-    .\FocusedTweaks.ps1 -Only NvidiaProfile,NvidiaTelemetryStrip -NvidiaDownload
+**A new NVIDIA driver.** Install only the driver and the profile again:
 
-**Updates.** With the defaults, updates are paused and automatic checks are off until `-Revert`. Settings, Windows
-Update, Check for updates still works when you want to update by hand; Defender definitions keep arriving.
+```powershell
+.\FocusedTweaks.ps1 -Only NvidiaProfile,NvidiaTelemetryStrip -NvidiaDownload
+```
 
-**Something you removed.** Apps come back from the Store or winget (`winget install Microsoft.OneDrive`,
-`winget install Microsoft.Edge`). A deleted scheduled task comes back with `-RestoreTask`:
+`-Only` leaves `Packages` off, so 7-Zip must already be installed. `-Reapply` never reinstalls a driver.
 
-    .\FocusedTweaks.ps1 -RestoreTask '\Microsoft\Windows\Application Experience\*'
+**Updates.** With the defaults, updates are paused for `-PauseDays` (365); a one-off task then removes the automatic check block, or `-Revert` does it earlier. `SecurityUpdatesOnly` never expires: it stays until `-Revert` (or never apply it: `-Skip SecurityUpdatesOnly`). Checking by hand still works, and Defender definitions keep arriving.
 
-**What is running and why.** `tools\Explain-Processes.ps1` (it only reads) groups every process by origin, shows the
-services inside each svchost and gives Keep, Manual or Remove advice.
+**A deleted scheduled task** comes back with:
 
-**The mouse.** `tools\Test-Mouse.ps1` (it only reads) says whether Enhance pointer precision is off, the pointer speed
-is the 1:1 middle notch and the background polling cap is lifted (`MouseFullRateBackground`), then opens a window:
-move the mouse in fast circles in it and it measures the real polling rate and how steady it is from the raw input
-games read. Below 1000 Hz or unsteady, it says what to try (mouse software, another USB port, wired). For a second
-opinion in the browser, with button and sensor tests, https://control.openmouse.app/ runs a hardware test.
-
-**Temperatures and clocks.** Install HWiNFO from https://www.hwinfo.com/download/ (or `winget install -e --id
-REALiX.HWiNFO`, which fails for a while after each HWiNFO release until winget's entry catches up, so it is not in
-the default packages). Run it in sensors only mode to watch CPU and GPU temperatures, clocks and throttling while you
-game.
-
-**Tools the script installs.** `ToolPackages` (on) installs CPU-Z (CPU, memory and board details), WizTree (what fills
-your disk, in seconds) and Autoruns (what starts with Windows). Switch it off with `-Skip ToolPackages`. GPU-Z
-is not included because winget's download link for it is dead at the moment; get it from
-https://www.techpowerup.com/gpuz/.
+```powershell
+.\FocusedTweaks.ps1 -RestoreTask '\Microsoft\Windows\Application Experience\*'
+```
 
 ## 9. Undoing
 
 | Command | Undoes |
 |---|---|
 | `.\FocusedTweaks.ps1 -Revert -Only SvcBackground` | Only those options (comma list), from the journal. A value another option also set is kept and named. |
-| `.\FocusedTweaks.ps1 -Revert` | Everything the script recorded, back to the state before your first run, then a revert check. |
+| `.\FocusedTweaks.ps1 -Revert` | Everything the journal recorded, back to the state before your first run, then a revert check. |
 | `.\FocusedTweaks.ps1 -RestoreTask '<path wildcard>'` | Only those deleted or disabled tasks. |
 
-Restart after a revert. Not undone by `-Revert`: removed apps, Quick Assist, OneDrive and Edge (reinstall them),
-installed packages, deleted temp and update cache files, the NVIDIA telemetry strip (reinstall the driver), and System
-Protection if the script turned it on. The restore point from the start of the run is the last resort.
+Restart after a revert.
 
-## 10. Laptop and privacy setups
+**Not undone by `-Revert`:** removed apps (`Debloat`), Quick Assist and Edge (reinstall them); OneDrive (the policy is undone, the program comes back with `winget install Microsoft.OneDrive`); installed packages (`Packages`, `ToolPackages`); deleted temp files, update cache and superseded update files; the Connected Devices Platform cache; the fault tolerant heap reset; the NVIDIA telemetry strip files (reinstall the driver); System Protection, if the script turned it on. After a full `-Revert` without failures the state and journal are archived as `state.reverted-<time>.json` and `journal.reverted-<time>.jsonl`. The restore point from the start of the run is the last resort.
 
-Laptop:
-
-    .\FocusedTweaks.ps1 -ProfilePath .\profiles\laptop.json -DryRun
-    .\FocusedTweaks.ps1 -ProfilePath .\profiles\laptop.json
-
-It keeps the CPU mitigations, core isolation, UAC, Windows Hello, the power mode and Windows Update, skips the timer
-service and the High Performance plan on battery machines, and trims Lenovo and Intel helper services
-(`VendorServices`: never thermal, power, Fn key, audio or display services). Add `-NvidiaDownload -NvidiaNotebook` for
-a laptop NVIDIA GPU.
-
-Privacy first: `profiles\privacy.json`, same commands.
-
-## 11. When something goes wrong
+## 10. When something goes wrong
 
 | Message | What to do |
 |---|---|
-| `Refused by the pre flight check(s) Managed` | The PC is managed by an organisation. Run it on a PC you manage, or `-AllowManaged` if you accept the conflicts. |
-| `A restart is pending` / `servicing is installing` (warning) | Restart, wait for Windows Update, run again. `-Reapply` refuses until then. |
-| `Restore point NOT created` | System Protection is off. Turn it on, or answer `YES`, or use `-Enable EnableSystemRestore`. |
-| `winget not found` | Update App Installer from the Microsoft Store, open a new elevated window. |
-| `OneDrive kept: an account is signed in` | Sign out of OneDrive (Settings, Account, Unlink this PC) and run again, or skip `RemoveOneDrive`. |
-| `Edge kept: ...` | Set another browser as default, or Windows does not allow removal outside the EEA. |
-| `The saved state ... cannot be read` (exit code 4) | Nothing was changed. The message names the file; `state.json.bak` is tried first automatically. |
-| Something broke after the run | `-HealthCheck` names it; `-Revert -Only <Option>` undoes that option; `-Revert` undoes everything. |
+| `Refused by the pre flight check(s) Managed` | The PC is managed by an organisation. Use a PC you manage, or `-AllowManaged` if you accept the conflicts. |
+| `A restart is pending` / `Windows servicing is installing something right now` | Restart, wait for Windows Update, run again. `-Reapply` refuses (exit code 3) until then. |
+| `Restore point NOT created` | System Protection is off. Turn it on, answer `YES`, or use `-Enable EnableSystemRestore`. |
+| `winget not found in this session` | Update App Installer from the Microsoft Store, open a new elevated window. |
+| `OneDrive kept: an account is signed in` | Unlink OneDrive (Settings, Account, Unlink this PC) and run again, or skip `RemoveOneDrive`. |
+| `Edge kept: ...` | Set another browser as default; Windows does not allow removal outside the EEA. |
+| `MISMATCH` in the journal or the run log | A value did not hold: Windows or security software protected it. Expected with `-NoTrustedInstaller`; run again without it to make those changes. The switch is not saved, so repeat your choice on `-Reapply` and `-Revert`. |
+| `The saved state ... cannot be read` (exit code 4) | Nothing was changed. Neither `state.json` nor `state.json.bak` could be read; the message names the folder and each file's problem. Keep the folder. |
+| Something broke after the run | `-HealthCheck` names it; `-Revert -Only <Option>` undoes that option. |
 
-Exit codes: 0 ok, 1 failures, 2 cancelled, 3 refused by a pre flight check, 4 state unreadable, 5 invalid
-options. For unattended use
-add `-Json -Force`: the console then prints one JSON result object.
+Exit codes: 0 ok, 1 failures or a failed health check, 2 cancelled, 3 refused (also `-Json` without administrator rights), 4 state unreadable, 5 invalid options. For unattended use add `-Json -Force` from an elevated window (without `-Force` a real run exits with 2); the console prints one JSON result object. `-SkipCheck <name>` skips one pre flight check, for example `-SkipCheck PendingReboot`; the refusal names the checks.
+
+## 11. Tools
+
+In `tools\`, read only: `Explain-Processes.ps1` (Keep, Manual or Remove advice per process) and `Test-Mouse.ps1` (pointer settings, real polling rate). `ToolPackages` (on; `-Skip ToolPackages` switches it off) installs CPU-Z (hardware details), WizTree (disk usage) and Autoruns (startup entries). For temperatures and throttling use HWiNFO (`winget install -e --id REALiX.HWiNFO`).
